@@ -1,0 +1,34 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: 1.27.5-alpine
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# Rendered into one ConfigMap. Every key under env becomes an environment
+# variable in both workloads, and the ConfigMap checksum is stamped on the pod
+# templates so a change here rolls the pods.
+config:
+  greeting: hello from chart-kit
+  env:
+    LOG_LEVEL: info
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  fsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
