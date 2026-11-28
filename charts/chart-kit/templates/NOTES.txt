@@ -1,0 +1,4 @@
+{{ include "chart-kit.fullname" . }} installed as release {{ .Release.Name }}, revision {{ .Release.Revision }}.
+
+  kubectl -n {{ .Release.Namespace }} get deploy,svc,pdb,networkpolicy -l app.kubernetes.io/instance={{ .Release.Name }}
+  helm -n {{ .Release.Namespace }} test {{ .Release.Name }}

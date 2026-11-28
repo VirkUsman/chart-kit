@@ -104,3 +104,22 @@ networkPolicy:
   allowFrom: []
   # Extra egress rules, appended to the DNS rule that is always present.
   egress: []
+
+migration:
+  enabled: true
+  image:
+    repository: busybox
+    tag: 1.37.0
+  command:
+    - sh
+    - -c
+    - 'echo "migrating, log level $LOG_LEVEL" && sleep 2 && echo done'
+  backoffLimit: 1
+  activeDeadlineSeconds: 120
+  resources:
+    requests:
+      cpu: 10m
+      memory: 8Mi
+    limits:
+      cpu: 100m
+      memory: 16Mi
