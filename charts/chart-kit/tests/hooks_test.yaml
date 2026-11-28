@@ -1,0 +1,53 @@
+suite: migration hook and test pod
+templates:
+  - templates/migration-job.yaml
+  - templates/tests/test-web.yaml
+tests:
+  - it: the migration is a Helm hook that is cleaned up
+    template: templates/migration-job.yaml
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+  - it: the migration Job is bounded
+    template: templates/migration-job.yaml
+    asserts:
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 120
+      - equal:
+          path: spec.backoffLimit
+          value: 1
+  - it: the migration never restarts a failed pod in place
+    template: templates/migration-job.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+  - it: the migration reads secrets by reference
+    template: templates/migration-job.yaml
+    set:
+      secretRefs:
+        - {env: DATABASE_URL, secret: app-db, key: url}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name
+          value: app-db
+  - it: the migration can be switched off
+    template: templates/migration-job.yaml
+    set:
+      migration.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: the test pod is a helm test hook
+    template: templates/tests/test-web.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: test
+      - equal:
+          path: spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
