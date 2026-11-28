@@ -37,3 +37,14 @@ app.kubernetes.io/component: {{ .component }}
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/* Environment entries read from existing Secrets. Values never pass through the chart. */}}
+{{- define "chart-kit.secretEnv" -}}
+{{- range . }}
+- name: {{ .env }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .secret }}
+      key: {{ .key }}
+{{- end }}
+{{- end }}

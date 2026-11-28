@@ -51,3 +51,28 @@ web:
 service:
   type: ClusterIP
   port: 80
+
+# Secrets are referenced, never created here. Each entry reads one key of a
+# Secret that already exists in the namespace.
+secretRefs: []
+#  - env: DATABASE_URL
+#    secret: app-db
+#    key: url
+
+worker:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: busybox
+    tag: 1.37.0
+  command:
+    - sh
+    - -c
+    - 'while true; do touch /tmp/alive; echo "tick $LOG_LEVEL"; sleep 15; done'
+  resources:
+    requests:
+      cpu: 10m
+      memory: 8Mi
+    limits:
+      cpu: 100m
+      memory: 16Mi

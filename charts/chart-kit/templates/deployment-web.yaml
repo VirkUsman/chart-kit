@@ -17,6 +17,8 @@ spec:
       {{- include "chart-kit.selectorLabels" (dict "root" . "component" "web") | nindent 6 }}
   template:
     metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
         {{- include "chart-kit.labels" . | nindent 8 }}
         app.kubernetes.io/component: web
@@ -36,6 +38,10 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "chart-kit.fullname" . }}
+          {{- with .Values.secretRefs }}
+          env:
+            {{- include "chart-kit.secretEnv" . | nindent 12 }}
+          {{- end }}
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
           resources:
