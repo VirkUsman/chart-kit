@@ -1,0 +1,26 @@
+# Everything switched on, for schema validation and the kind run.
+web:
+  replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: kit.example.test
+      paths:
+        - {path: /, pathType: Prefix}
+  tls:
+    - secretName: kit-tls
+      hosts: [kit.example.test]
+secretRefs:
+  - {env: DATABASE_URL, secret: kit-db, key: url}
+networkPolicy:
+  allowFrom:
+    - podSelector:
+        matchLabels: {app.kubernetes.io/name: ingress-nginx}
+  egress:
+    - ports:
+        - {protocol: TCP, port: 5432}
