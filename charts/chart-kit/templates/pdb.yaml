@@ -1,0 +1,13 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "chart-kit.fullname" . }}-web
+  labels:
+    {{- include "chart-kit.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "chart-kit.selectorLabels" (dict "root" . "component" "web") | nindent 6 }}
+{{- end }}

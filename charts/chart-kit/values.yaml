@@ -76,3 +76,31 @@ worker:
     limits:
       cpu: 100m
       memory: 16Mi
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: chart-kit.example.test
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
+  # Peers allowed to reach the web port. Empty means any pod in the cluster.
+  allowFrom: []
+  # Extra egress rules, appended to the DNS rule that is always present.
+  egress: []
