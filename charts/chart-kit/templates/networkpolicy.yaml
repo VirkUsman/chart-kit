@@ -10,6 +10,12 @@ spec:
     matchLabels:
       app.kubernetes.io/name: {{ include "chart-kit.name" . }}
       app.kubernetes.io/instance: {{ .Release.Name }}
+    # Not the helm test pod: it shares the name and instance labels and would
+    # otherwise inherit an egress rule that only lets it resolve DNS.
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [web, worker, migrate]
   policyTypes: [Ingress, Egress]
   ingress:
     - ports:
@@ -18,6 +24,11 @@ spec:
       {{- with .Values.networkPolicy.allowFrom }}
       from:
         {{- toYaml . | nindent 8 }}
+        # helm test has to reach the Service whatever allowFrom says.
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+              app.kubernetes.io/component: test
       {{- end }}
   egress:
     - ports:

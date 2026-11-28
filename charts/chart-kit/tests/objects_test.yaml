@@ -102,6 +102,25 @@ tests:
       - equal:
           path: spec.egress[0].ports[0].port
           value: 53
+  - it: the policy does not select the helm test pod
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.podSelector.matchExpressions[0].values
+          value: [web, worker, migrate]
+  - it: a restricted allowFrom still lets the helm test pod in
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy.allowFrom:
+        - podSelector:
+            matchLabels: {role: gateway}
+    asserts:
+      - lengthEqual:
+          path: spec.ingress[0].from
+          count: 2
+      - equal:
+          path: spec.ingress[0].from[1].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: test
   - it: extra egress rules are appended after DNS
     template: templates/networkpolicy.yaml
     set:

@@ -11,6 +11,12 @@ tests:
       - equal:
           path: metadata.annotations["helm.sh/hook-delete-policy"]
           value: before-hook-creation,hook-succeeded
+  - it: the migration runs on upgrade only, never before the first install
+    template: templates/migration-job.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
   - it: the migration Job is bounded
     template: templates/migration-job.yaml
     asserts:

@@ -7,7 +7,10 @@ metadata:
     {{- include "chart-kit.labels" . | nindent 4 }}
     app.kubernetes.io/component: migrate
   annotations:
-    "helm.sh/hook": pre-install,pre-upgrade
+    # pre-upgrade only. On a first install the ServiceAccount and ConfigMap
+    # this Job mounts do not exist yet (hooks run before the release's own
+    # objects), so the Job could never create a pod.
+    "helm.sh/hook": pre-upgrade
     "helm.sh/hook-weight": "0"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
