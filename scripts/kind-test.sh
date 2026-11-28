@@ -40,15 +40,20 @@ kubectl -n "$NS" create secret generic kit-db --from-literal=url='postgres://kit
 K="kubectl -n $NS"
 H="$HELM -n $NS"
 
-web_pods() { $K get pods -l app.kubernetes.io/component=web -o jsonpath='{.items[*].metadata.name}'; }
+# Pods that are not on their way out. A pod being replaced stays listed, still
+# Running, until its grace period ends.
+web_pods() {
+  $K get pods -l app.kubernetes.io/component=web -o json \
+    | python3 -c 'import json,sys; print(" ".join(sorted(p["metadata"]["name"] for p in json.load(sys.stdin)["items"] if "deletionTimestamp" not in p["metadata"])))'
+}
 revision() { $H history "$REL" -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["revision"])'; }
 
 echo "== install"
-check "install with --wait, migration hook runs first" $H install "$REL" "$CHART" -f "$VALUES" --wait --timeout 120s
+check "install with --wait" $H install "$REL" "$CHART" -f "$VALUES" --wait --timeout 120s
 check "web has 2 ready pods" test "$($K get deploy "$REL-chart-kit-web" -o jsonpath='{.status.readyReplicas}')" = 2
 check "worker has 1 ready pod" test "$($K get deploy "$REL-chart-kit-worker" -o jsonpath='{.status.readyReplicas}')" = 1
-check "migration Job completed and was cleaned up" bash -c "$K get events --field-selector reason=Completed -o jsonpath='{.items[*].involvedObject.name}' | grep -q migrate"
 check "helm test passes" $H test "$REL" --timeout 90s
+check "NetworkPolicy is enforced: an unlisted pod cannot reach web" bash -c "! $K run intruder-$RANDOM --rm -i --restart=Never --image=busybox:1.37.0 --image-pull-policy=IfNotPresent --command -- wget -qO- -T 4 http://$REL-chart-kit/healthz"
 check "PDB allows exactly one disruption" test "$($K get pdb "$REL-chart-kit-web" -o jsonpath='{.status.disruptionsAllowed}')" = 1
 
 echo "== pod security"
@@ -64,11 +69,14 @@ BEFORE="$(web_pods)"
 check "upgrade with unchanged values" $H upgrade "$REL" "$CHART" -f "$VALUES" --wait --timeout 120s
 check "pods were not replaced" test "$(web_pods)" = "$BEFORE"
 
+check "migration Job ran on the first upgrade and was cleaned up" bash -c "$K get events --field-selector reason=Completed -o jsonpath='{.items[*].involvedObject.name}' | grep -q migrate"
+check "no migration Job object is left behind" test -z "$($K get jobs -o name)"
+
 echo "== upgrade: changed config must roll pods"
 check "upgrade with a new greeting" $H upgrade "$REL" "$CHART" -f "$VALUES" --set config.greeting="rolled by checksum" --wait --timeout 120s
 AFTER="$(web_pods)"
-check "every web pod was replaced" bash -c "for p in $BEFORE; do case ' $AFTER ' in *\" \$p \"*) exit 1;; esac; done"
-check "new greeting is served" bash -c "$K run curl-$RANDOM --rm -i --restart=Never --image=busybox:1.37.0 --image-pull-policy=IfNotPresent --command -- wget -qO- -T 5 http://$REL-chart-kit/hello | grep -q 'rolled by checksum'"
+check "every web pod was replaced" bash -c "! printf '%s\n' $AFTER | grep -qxFf <(printf '%s\n' $BEFORE)"
+check "new greeting is served" bash -c "$K run curl-$RANDOM --rm -i --restart=Never --labels=app.kubernetes.io/instance=$REL,app.kubernetes.io/component=test --image=busybox:1.37.0 --image-pull-policy=IfNotPresent --command -- wget -qO- -T 5 http://$REL-chart-kit/hello | grep -q 'rolled by checksum'"
 check "migration ran again on upgrade" bash -c "[ \$($K get events --field-selector reason=Completed -o jsonpath='{.items[*].involvedObject.name}' | tr ' ' '\n' | grep -c migrate) -ge 2 ]"
 GOOD="$(revision)"
 
@@ -82,7 +90,7 @@ check "helm test passes after rollback" $H test "$REL" --timeout 90s
 
 echo "== uninstall"
 check "helm uninstall" $H uninstall "$REL" --wait
-check "nothing from the release is left" test -z "$($K get all,pdb,networkpolicy,ingress,cm,sa -l app.kubernetes.io/instance=$REL -o name)"
+check "nothing from the release is left" bash -c "for i in \$(seq 20); do [ -z \"\$($K get all,pdb,networkpolicy,ingress,cm,sa,job -l app.kubernetes.io/instance=$REL -o name)\" ] && exit 0; sleep 2; done; $K get all,pdb,networkpolicy,ingress,cm,sa,job -l app.kubernetes.io/instance=$REL -o name; exit 1"
 
 echo
 echo "kind checks: $PASS passed, $FAIL failed"
