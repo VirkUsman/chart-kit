@@ -1,0 +1,140 @@
+suite: service, ingress, hpa, pdb, network policy, service account
+templates:
+  - templates/service.yaml
+  - templates/ingress.yaml
+  - templates/hpa.yaml
+  - templates/pdb.yaml
+  - templates/networkpolicy.yaml
+  - templates/serviceaccount.yaml
+tests:
+  - it: the service selects only the web pods
+    template: templates/service.yaml
+    asserts:
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: web
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+  - it: the ingress is off by default
+    template: templates/ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: the ingress routes a host to the service port by name
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.name
+          value: http
+  - it: the ingress carries TLS when given
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.tls:
+        - {secretName: kit-tls, hosts: [chart-kit.example.test]}
+    asserts:
+      - equal:
+          path: spec.tls[0].secretName
+          value: kit-tls
+  - it: the HPA is off by default
+    template: templates/hpa.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: the HPA targets the web deployment
+    template: templates/hpa.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - equal:
+          path: spec.scaleTargetRef.name
+          value: RELEASE-NAME-chart-kit-web
+      - equal:
+          path: spec.metrics[0].resource.target.averageUtilization
+          value: 70
+  - it: the HPA refuses min above max
+    template: templates/hpa.yaml
+    set:
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 8
+      autoscaling.maxReplicas: 4
+    asserts:
+      - failedTemplate:
+          errorMessage: autoscaling.minReplicas must not be greater than autoscaling.maxReplicas
+  - it: the PDB keeps one web pod up and selects only web
+    template: templates/pdb.yaml
+    asserts:
+      - equal:
+          path: spec.minAvailable
+          value: 1
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: web
+  - it: the PDB can be switched off
+    template: templates/pdb.yaml
+    set:
+      podDisruptionBudget.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: the network policy covers ingress and egress
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+  - it: the network policy opens only the web port and DNS by default
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8080
+      - lengthEqual:
+          path: spec.egress
+          count: 1
+      - equal:
+          path: spec.egress[0].ports[0].port
+          value: 53
+  - it: extra egress rules are appended after DNS
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy.egress:
+        - ports:
+            - {protocol: TCP, port: 5432}
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[1].ports[0].port
+          value: 5432
+  - it: allowFrom restricts who reaches the web port
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy.allowFrom:
+        - podSelector:
+            matchLabels: {role: gateway}
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels.role
+          value: gateway
+  - it: a service account is created and does not mount a token
+    template: templates/serviceaccount.yaml
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+  - it: no service account is created when asked not to
+    template: templates/serviceaccount.yaml
+    set:
+      serviceAccount.create: false
+    asserts:
+      - hasDocuments:
+          count: 0

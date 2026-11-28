@@ -1,0 +1,134 @@
+suite: web and worker deployments
+templates:
+  - templates/deployment-web.yaml
+  - templates/deployment-worker.yaml
+  - templates/configmap.yaml
+tests:
+  - it: web runs non-root with a read-only root filesystem
+    template: templates/deployment-web.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: ALL
+  - it: worker has the same security posture
+    template: templates/deployment-worker.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+  - it: web has memory and cpu requests and a memory limit
+    template: templates/deployment-web.yaml
+    asserts:
+      - isNotNull:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+      - isNotNull:
+          path: spec.template.spec.containers[0].resources.requests.memory
+      - isNotNull:
+          path: spec.template.spec.containers[0].resources.limits.memory
+  - it: web has startup, readiness and liveness probes on /healthz
+    template: templates/deployment-web.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+  - it: a rollout never removes capacity before adding it
+    template: templates/deployment-web.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.rollingUpdate.maxUnavailable
+          value: 0
+  - it: the service account token is not mounted
+    template: templates/deployment-web.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+  - it: web replicas come from values when autoscaling is off
+    template: templates/deployment-web.yaml
+    set:
+      web.replicaCount: 4
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 4
+  - it: web leaves replicas unset when the HPA owns them
+    template: templates/deployment-web.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists:
+          path: spec.replicas
+  - it: worker can be switched off
+    template: templates/deployment-worker.yaml
+    set:
+      worker.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: the config checksum is stamped on both pod templates
+    template: templates/deployment-web.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: "^[a-f0-9]{64}$"
+  - it: the config checksum is on the worker too
+    template: templates/deployment-worker.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: "^[a-f0-9]{64}$"
+  - it: secrets are read by reference, in the web container
+    template: templates/deployment-web.yaml
+    set:
+      secretRefs:
+        - {env: DATABASE_URL, secret: app-db, key: url}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef: {name: app-db, key: url}
+  - it: secrets are read by reference, in the worker container
+    template: templates/deployment-worker.yaml
+    set:
+      secretRefs:
+        - {env: DATABASE_URL, secret: app-db, key: url}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef: {name: app-db, key: url}
+  - it: no secret value ever lands in the pod spec when none are referenced
+    template: templates/deployment-web.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env
+  - it: the image tag comes from values
+    template: templates/deployment-web.yaml
+    set:
+      image.tag: 1.27.4-alpine
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: nginxinc/nginx-unprivileged:1.27.4-alpine

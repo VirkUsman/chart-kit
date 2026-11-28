@@ -1,0 +1,27 @@
+suite: config checksum
+templates:
+  - templates/deployment-web.yaml
+  - templates/configmap.yaml
+tests:
+  - it: the same values give the same checksum
+    template: templates/deployment-web.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["checksum/config"]
+          value: b3c38f4218dc43ed4de5a9d3bdfd4c4f128858a1f4fe60b39c9f6a23bf0aa123
+  - it: a changed greeting changes the checksum
+    template: templates/deployment-web.yaml
+    set:
+      config.greeting: changed
+    asserts:
+      - notEqual:
+          path: spec.template.metadata.annotations["checksum/config"]
+          value: b3c38f4218dc43ed4de5a9d3bdfd4c4f128858a1f4fe60b39c9f6a23bf0aa123
+  - it: a changed env var changes the checksum
+    template: templates/deployment-web.yaml
+    set:
+      config.env.LOG_LEVEL: debug
+    asserts:
+      - notEqual:
+          path: spec.template.metadata.annotations["checksum/config"]
+          value: b3c38f4218dc43ed4de5a9d3bdfd4c4f128858a1f4fe60b39c9f6a23bf0aa123
