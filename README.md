@@ -1,7 +1,5 @@
 # chart-kit
 
-_Built with AI assistance._
-
 A Helm 3 chart for one web service and one background worker. Around the two
 Deployments it ships the objects a real deploy needs: a Service, an Ingress, an
 HPA, a PodDisruptionBudget, a NetworkPolicy, a ServiceAccount, a ConfigMap whose
